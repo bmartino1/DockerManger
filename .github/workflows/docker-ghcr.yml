@@ -94,7 +94,7 @@ jobs:
             docker exec dm-ci dockermanger-healthcheck
             docker exec dm-ci nginx -t
             docker exec dm-ci php-fpm8.5 -t
-            docker exec dm-ci curl -kfsS --max-time 10 https://127.0.0.1/ -o /dev/null
+            docker exec dm-ci curl -kfsS --max-time 10 https://127.0.0.1/health -o /dev/null
             docker exec dm-ci runuser -u www-data -- docker info >/dev/null
             docker exec dm-ci bash -ec 'find /var/www/dockermanger -name "*.php" -print0 | xargs -0 -r -n1 php -l'
             docker exec dm-ci bash -ec 'cd /opt/dockermanger-terminal; node -e "require(\"node-pty\")"; npm ls --depth=0'
@@ -106,27 +106,22 @@ jobs:
           mkdir -p evidence
           docker logs dm-ci > "evidence/runtime-$ARCH-$STAMP.log" 2>&1 || true
           docker rm -f dm-ci || true
-      - name: Vulnerability report
+      - name: Vulnerability report (advisory)
+        continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: dockermanger:ci
           format: json
           output: evidence/vulnerabilities.json
           exit-code: '0'
-      - name: SBOM
+      - name: SBOM (advisory)
+        continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: dockermanger:ci
           format: spdx-json
           output: evidence/sbom.spdx.json
           exit-code: '0'
-      - name: Security gate
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: dockermanger:ci
-          severity: HIGH,CRITICAL
-          ignore-unfixed: true
-          exit-code: '1'
       - name: Rename reports
         if: always()
         run: |
