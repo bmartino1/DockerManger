@@ -1,0 +1,193 @@
+name: DockerManger GHCR
+on:
+  schedule:
+    - cron: '17 9 28 * *'
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Publish channel (rolling only from main)
+        type: choice
+        options: [dev, rolling]
+        default: dev
+permissions:
+  contents: read
+concurrency:
+  group: dockermanger-ghcr
+  cancel-in-progress: false
+env:
+  IMAGE: ghcr.io/bmartino1/dockermanger
+jobs:
+  metadata:
+    runs-on: ubuntu-latest
+    outputs:
+      stamp: ${{ steps.meta.outputs.stamp }}
+      month: ${{ steps.meta.outputs.month }}
+      channel: ${{ steps.meta.outputs.channel }}
+    steps:
+      - id: meta
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REQUEST: ${{ inputs.channel }}
+        run: |
+          echo "stamp=$(date -u +%Y.%m.%d-%H%M%SZ)-r${GITHUB_RUN_ID}-a${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+          echo "month=$(date -u +%Y.%m)" >> "$GITHUB_OUTPUT"
+          channel=dev
+          if [[ "$EVENT" == schedule || "$REQUEST" == rolling ]]; then
+            [[ "$REF" == refs/heads/main ]] || exit 1
+            channel=rolling
+          fi
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+  build:
+    needs: metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      ARCH: ${{ matrix.arch }}
+      STAMP: ${{ needs.metadata.outputs.stamp }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - name: Build fresh candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          {
+            date -u --iso-8601=seconds
+            docker buildx build --platform "linux/$ARCH" --pull --no-cache --progress plain --load \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.created=$(date -u +%FT%TZ)" \
+              --label "org.opencontainers.image.version=$STAMP" \
+              -t "dockermanger:ci" .
+            date -u --iso-8601=seconds
+          } 2>&1 | tee "evidence/build-$ARCH-$STAMP.log"
+      - name: Smoke test and record versions
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            date -u --iso-8601=seconds
+            docker run -d --name dm-ci -v /var/run/docker.sock:/var/run/docker.sock dockermanger:ci
+            for i in $(seq 1 60); do
+              if docker exec dm-ci dockermanger-healthcheck; then break; fi
+              sleep 2
+            done
+            docker exec dm-ci dockermanger-healthcheck
+            docker exec dm-ci nginx -t
+            docker exec dm-ci php-fpm8.5 -t
+            docker exec dm-ci curl -kfsS --max-time 10 https://127.0.0.1/ -o /dev/null
+            docker exec dm-ci runuser -u www-data -- docker info >/dev/null
+            docker exec dm-ci bash -ec 'find /var/www/dockermanger -name "*.php" -print0 | xargs -0 -r -n1 php -l'
+            docker exec dm-ci bash -ec 'cd /opt/dockermanger-terminal; node -e "require(\"node-pty\")"; npm ls --depth=0'
+            docker exec dm-ci bash -ec 'php -v; node -v; npm -v; docker version; docker compose version; nginx -v; openssl version; dpkg-query -W'
+          } 2>&1 | tee "evidence/versions-$ARCH-$STAMP.txt"
+      - name: Capture runtime logs
+        if: always()
+        run: |
+          mkdir -p evidence
+          docker logs dm-ci > "evidence/runtime-$ARCH-$STAMP.log" 2>&1 || true
+          docker rm -f dm-ci || true
+      - name: Vulnerability report
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: dockermanger:ci
+          format: json
+          output: evidence/vulnerabilities.json
+          exit-code: '0'
+      - name: SBOM
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: dockermanger:ci
+          format: spdx-json
+          output: evidence/sbom.spdx.json
+          exit-code: '0'
+      - name: Security gate
+        uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: dockermanger:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+      - name: Rename reports
+        if: always()
+        run: |
+          for f in vulnerabilities.json sbom.spdx.json; do
+            if [[ -f evidence/$f ]]; then mv "evidence/$f" "evidence/$ARCH-$STAMP-$f"; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-${{ matrix.arch }}-${{ needs.metadata.outputs.stamp }}
+          path: evidence/
+          retention-days: 90
+      - name: Login for trusted branch publishing
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Push tested architecture
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        run: |
+          docker tag dockermanger:ci "$IMAGE:$STAMP-$ARCH"
+          docker push "$IMAGE:$STAMP-$ARCH"
+  publish:
+    needs: [metadata, build]
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      STAMP: ${{ needs.metadata.outputs.stamp }}
+      MONTH: ${{ needs.metadata.outputs.month }}
+      CHANNEL: ${{ needs.metadata.outputs.channel }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: evidence-*-${{ needs.metadata.outputs.stamp }}
+          path: evidence
+          merge-multiple: true
+      - name: Publish multi-architecture manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          sources=("$IMAGE:$STAMP-amd64" "$IMAGE:$STAMP-arm64")
+          docker buildx imagetools create -t "$IMAGE:$CHANNEL-$STAMP" "${sources[@]}"
+          docker buildx imagetools inspect "$IMAGE:$CHANNEL-$STAMP" | tee "evidence/image-digests-$STAMP.txt"
+          if [[ "$CHANNEL" == rolling ]]; then
+            gh release create "rolling-$STAMP" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "DockerManger rolling $STAMP" \
+              --notes "Monthly maintenance build: $IMAGE:rolling-$STAMP (amd64 and arm64). Source: $GITHUB_SHA. Build evidence attached." \
+              --latest=false evidence/*
+            docker buildx imagetools create -t "$IMAGE:$MONTH" -t "$IMAGE:rolling" -t "$IMAGE:latest" "$IMAGE:rolling-$STAMP"
+          else
+            docker buildx imagetools create -t "$IMAGE:dev" "$IMAGE:dev-$STAMP"
+          fi
