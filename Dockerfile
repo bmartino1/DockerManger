@@ -1,4 +1,5 @@
 FROM phusion/baseimage:noble-1.0.3
+LABEL org.opencontainers.image.source="https://github.com/bmartino1/DockerManger"
 
 # ============================================================================
 # DockerManger Container Image
@@ -94,6 +95,7 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # ============================================================================
 
 RUN apt-get update && \
+    apt-get upgrade -y && \
     apt-get install -y --no-install-recommends \
         nginx \
         openssh-client \
@@ -144,7 +146,7 @@ RUN curl -fsSL https://deb.nodesource.com/setup_26.x -o /tmp/nodesource.sh && \
     bash /tmp/nodesource.sh && \
     rm -f /tmp/nodesource.sh && \
     apt-get install -y --no-install-recommends nodejs && \
-    npm install -g npm@12.2.2 --no-audit --no-fund && \
+    npm install -g npm@12 --no-audit --no-fund && \
     node --version && npm --version && \
     rm -rf /var/lib/apt/lists/*
 
