@@ -107,21 +107,21 @@ jobs:
           docker logs dm-ci > "evidence/runtime-$ARCH-$STAMP.log" 2>&1 || true
           docker rm -f dm-ci || true
       - name: Vulnerability report
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: dockermanger:ci
           format: json
           output: evidence/vulnerabilities.json
           exit-code: '0'
       - name: SBOM
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: dockermanger:ci
           format: spdx-json
           output: evidence/sbom.spdx.json
           exit-code: '0'
       - name: Security gate
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: dockermanger:ci
           severity: HIGH,CRITICAL
