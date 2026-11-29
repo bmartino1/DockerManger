@@ -170,3 +170,10 @@ Keep `/data`, Compose stacks, certificates, and configuration persistent. For na
 - [LICENSE](https://github.com/bmartino1/DockerManger/blob/main/LICENSE)
 
 This GitHub README is also the canonical Docker Hub repository overview. Docker Hub does **not** automatically synchronize its overview text: copy the Markdown from GitHub after README changes.
+
+
+## GitHub Container Registry (GHCR)
+
+The automated multi-architecture rolling channel is `ghcr.io/bmartino1/dockermanger:latest` (also `:rolling`); `:dev` tracks validated development builds. Monthly releases run on the 28th and retain dated tags and build evidence. Images become available after the first successful workflow and public package setup.
+
+See [GHCR rolling release and deployment guide](docs/GHCR-ROLLING.md) and [GitHub Actions](https://github.com/bmartino1/DockerManger/actions). Docker Hub distribution remains independent.
