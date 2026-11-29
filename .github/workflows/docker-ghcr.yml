@@ -93,6 +93,7 @@ jobs:
         continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
         with:
+          version: 'v0.76.2'
           image-ref: dockermanger:ci
           format: json
           output: evidence/vulnerabilities.json
@@ -101,6 +102,7 @@ jobs:
         continue-on-error: true
         uses: aquasecurity/trivy-action@v0.36.0
         with:
+          version: 'v0.76.2'
           image-ref: dockermanger:ci
           format: spdx-json
           output: evidence/sbom.spdx.json
