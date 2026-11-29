@@ -128,7 +128,7 @@ jobs:
           for f in vulnerabilities.json sbom.spdx.json; do
             if [[ -f evidence/$f ]]; then mv "evidence/$f" "evidence/$ARCH-$STAMP-$f"; fi
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: evidence-${{ matrix.arch }}-${{ needs.metadata.outputs.stamp }}
