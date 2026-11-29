@@ -1,0 +1,10 @@
+*
+!Dockerfile
+!app/
+!app/**
+!container/
+!container/**
+**/node_modules
+**/.env
+**/*.key
+**/*.pem
