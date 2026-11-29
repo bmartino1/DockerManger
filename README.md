@@ -174,6 +174,6 @@ This GitHub README is also the canonical Docker Hub repository overview. Docker 
 
 ## GitHub Container Registry (GHCR)
 
-The automated multi-architecture rolling channel is `ghcr.io/bmartino1/dockermanger:latest` (also `:rolling`); `:dev` tracks validated development builds. Monthly releases run on the 28th and retain dated tags and build evidence. Images become available after the first successful workflow and public package setup.
+GHCR is the automated multi-architecture staging registry: `ghcr.io/bmartino1/dockermanger:latest` and `:dev` point to the same latest successful build. Monthly rebuilds run on the 28th and publish a `YYYY.MM` snapshot and timestamped build evidence. Recognized historical builds are eligible for cleanup after 365 days; current images and referenced manifests are protected. Docker Hub remains the manually reviewed distribution channel.
 
-See [GHCR rolling release and deployment guide](docs/GHCR-ROLLING.md) and [GitHub Actions](https://github.com/bmartino1/DockerManger/actions). Docker Hub distribution remains independent.
+See [GHCR automated build and deployment guide](docs/GHCR-ROLLING.md) and [GitHub Actions](https://github.com/bmartino1/DockerManger/actions). Docker Hub distribution remains independent.
