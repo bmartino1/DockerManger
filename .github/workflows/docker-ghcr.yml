@@ -118,7 +118,7 @@ jobs:
         with:
           name: evidence-${{ matrix.arch }}-${{ needs.metadata.outputs.stamp }}
           path: evidence/
-          retention-days: 90
+          retention-days: 30
       - name: Login for trusted branch publishing
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         uses: docker/login-action@v4
